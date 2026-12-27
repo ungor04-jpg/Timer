@@ -1,0 +1,678 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Таймер</title>
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#0f172a">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <style>
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      font-family: system-ui, sans-serif;
+      background: radial-gradient(circle at 50% 0%, #1e293b, #0b1120 70%);
+      color: #f8fafc;
+      -webkit-user-select: none;
+      user-select: none;
+    }
+
+    h1 {
+      font-size: 20px;
+      font-weight: 500;
+      opacity: 0.7;
+      margin: 0 0 14px;
+      letter-spacing: 0.5px;
+    }
+
+    .modes, .presets {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .mode, .preset {
+      font-size: 14px;
+      padding: 7px 18px;
+      border: 1px solid #334155;
+      border-radius: 999px;
+      background: transparent;
+      color: #94a3b8;
+      cursor: pointer;
+      font-weight: 600;
+      transition: all 0.15s;
+    }
+
+    .mode:hover:not(:disabled), .preset:hover:not(:disabled) {
+      border-color: #38bdf8;
+      color: #38bdf8;
+    }
+
+    .mode.active {
+      background: #818cf8;
+      border-color: #818cf8;
+      color: #0f172a;
+    }
+
+    .preset.active {
+      background: #38bdf8;
+      border-color: #38bdf8;
+      color: #0f172a;
+    }
+
+    .mode:disabled, .preset:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+
+    .time {
+      font-size: 110px;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      line-height: 1;
+      color: #38bdf8;
+      text-shadow: 0 0 24px rgba(56, 189, 248, 0.35);
+    }
+
+    .time.long { font-size: 72px; }
+
+    .time.warning {
+      color: #facc15;
+      text-shadow: 0 0 24px rgba(250, 204, 21, 0.45);
+    }
+
+    .time.done {
+      color: #f87171;
+      text-shadow: 0 0 24px rgba(248, 113, 113, 0.55);
+      animation: pulse 1s ease-in-out infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.55; }
+    }
+
+    .bar {
+      width: 280px;
+      height: 10px;
+      background: #1e293b;
+      border-radius: 999px;
+      overflow: hidden;
+      margin: 24px 0 28px;
+    }
+
+    .bar-fill {
+      height: 100%;
+      width: 100%;
+      background: linear-gradient(90deg, #38bdf8, #818cf8);
+      transition: width 0.2s linear;
+    }
+
+    .buttons {
+      display: flex;
+      gap: 12px;
+      align-items: center;
+    }
+
+    button {
+      font-size: 17px;
+      padding: 12px 26px;
+      border: none;
+      border-radius: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: transform 0.1s, background 0.2s;
+    }
+
+    button:active { transform: scale(0.95); }
+
+    #toggle { background: #38bdf8; color: #0f172a; min-width: 130px; }
+    #toggle:hover { background: #7dd3fc; }
+
+    #reset { background: #334155; color: #f8fafc; }
+    #reset:hover { background: #475569; }
+
+    #lap { background: #818cf8; color: #0f172a; }
+    #lap:hover { background: #a5b4fc; }
+
+    #mute {
+      background: transparent;
+      color: #94a3b8;
+      font-size: 22px;
+      padding: 10px 14px;
+    }
+    #mute:hover { color: #f8fafc; }
+
+    #status {
+      height: 26px;
+      margin-top: 20px;
+      font-size: 18px;
+      color: #f87171;
+    }
+
+    .laps {
+      margin-top: 18px;
+      width: 260px;
+      max-height: 150px;
+      overflow-y: auto;
+    }
+
+    .lap-row {
+      display: flex;
+      justify-content: space-between;
+      padding: 6px 12px;
+      font-size: 15px;
+      font-variant-numeric: tabular-nums;
+      border-bottom: 1px solid #1e293b;
+      color: #cbd5e1;
+    }
+
+    .lap-row .num { color: #64748b; }
+    .lap-row .delta { color: #facc15; }
+
+    .toggle-label {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 12px;
+      font-size: 14px;
+      color: #94a3b8;
+      cursor: pointer;
+    }
+
+    .toggle-label input {
+      width: 18px;
+      height: 18px;
+      accent-color: #38bdf8;
+      cursor: pointer;
+      margin: 0;
+    }
+
+    .flash {
+      position: fixed;
+      inset: 0;
+      background: #ef4444;
+      opacity: 0;
+      pointer-events: none;
+      z-index: 100;
+      transition: opacity 0.6s ease-out;
+    }
+
+    .flash.on {
+      opacity: 0.35;
+      transition: opacity 0.05s;
+    }
+  </style>
+</head>
+<body>
+  <h1>Таймер</h1>
+
+  <div class="modes" id="modes">
+    <button class="mode active" data-mode="down">Вниз</button>
+    <button class="mode" data-mode="up">Вверх</button>
+  </div>
+
+  <div class="presets" id="presets">
+    <button class="preset" data-sec="30">30 сек</button>
+    <button class="preset active" data-sec="60">60 сек</button>
+    <button class="preset" data-sec="120">120 сек</button>
+  </div>
+
+  <div id="time" class="time">01:00</div>
+
+  <div class="bar" id="bar">
+    <div id="barFill" class="bar-fill"></div>
+  </div>
+
+  <div class="buttons">
+    <button id="toggle">Старт</button>
+    <button id="lap" style="display:none">Круг</button>
+    <button id="reset">Сброс</button>
+    <button id="mute" title="Звук вкл/выкл">🔊</button>
+  </div>
+
+  <p id="status"></p>
+  <div class="laps" id="laps"></div>
+
+  <label class="toggle-label">
+    <input type="checkbox" id="cdToggle" checked>
+    <span>3·2·1 перед стартом</span>
+  </label>
+
+  <div id="flash" class="flash"></div>
+
+  <script>
+    function pad2(n) { return n < 10 ? '0' + n : '' + n; }
+
+    function lsGet(key) {
+      try { return localStorage.getItem(key); } catch (e) { return null; }
+    }
+    function lsSet(key, val) {
+      try { localStorage.setItem(key, val); } catch (e) {}
+    }
+
+    let audioCtx = null;
+    let audioBroken = false;
+    let muted = lsGet('timer.muted') === '1';
+
+    function ensureAudio() {
+      if (audioBroken) return false;
+      try {
+        if (!audioCtx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (!AC) { audioBroken = true; return false; }
+          audioCtx = new AC();
+        }
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        return true;
+      } catch (e) {
+        audioBroken = true;
+        return false;
+      }
+    }
+
+    function beep(freq, dur, vol, type) {
+      if (muted || audioBroken) return;
+      if (!ensureAudio()) return;
+      try {
+        const t = audioCtx.currentTime;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type || 'sine';
+        osc.frequency.value = freq;
+        gain.gain.setValueAtTime(vol, t);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+        osc.connect(gain).connect(audioCtx.destination);
+        osc.start(t);
+        osc.stop(t + dur);
+      } catch (e) {}
+    }
+
+    function finishAlarm() {
+      if (muted || audioBroken) return;
+      ensureAudio();
+      [0, 0.25, 0.5].forEach(function(d) {
+        setTimeout(function() { beep(660, 0.18, 0.25, 'square'); }, d * 1000);
+      });
+    }
+
+    let mode = lsGet('timer.mode') || 'down';
+    let TOTAL = +lsGet('timer.total') || 60;
+    let remaining = mode === 'down' ? TOTAL : 0;
+    let running = false;
+    let intervalId = null;
+    let laps = [];
+    let lastLapTime = 0;
+    let useCountdown = lsGet('timer.countdown') !== '0';
+
+    let baseRemaining = remaining;
+    let startedAt = 0;
+    let prevRemaining = remaining;
+
+    let counting = false;
+    let countdownIv = null;
+
+    function saveState() {
+      lsSet('timer.state', JSON.stringify({
+        mode: mode,
+        total: TOTAL,
+        remaining: remaining,
+        running: running,
+        baseRemaining: baseRemaining,
+        startedAt: startedAt,
+        laps: laps,
+        lastLapTime: lastLapTime
+      }));
+    }
+
+    function loadState() {
+      const raw = lsGet('timer.state');
+      if (!raw) return false;
+      try {
+        const s = JSON.parse(raw);
+        if (s.mode) mode = s.mode;
+        if (s.total) TOTAL = s.total;
+        laps = s.laps || [];
+        lastLapTime = s.lastLapTime || 0;
+        if (s.running && s.startedAt) {
+          const elapsed = Math.floor((Date.now() - s.startedAt) / 1000);
+          if (s.mode === 'down') {
+            remaining = Math.max(0, s.baseRemaining - elapsed);
+          } else {
+            remaining = s.baseRemaining + elapsed;
+          }
+          baseRemaining = remaining;
+          running = false;
+        } else {
+          remaining = s.remaining || 0;
+          baseRemaining = remaining;
+        }
+        return true;
+      } catch (e) { return false; }
+    }
+
+    const timeEl    = document.getElementById('time');
+    const barEl     = document.getElementById('bar');
+    const barFill   = document.getElementById('barFill');
+    const toggleBtn = document.getElementById('toggle');
+    const lapBtn    = document.getElementById('lap');
+    const resetBtn  = document.getElementById('reset');
+    const muteBtn   = document.getElementById('mute');
+    const cdToggle  = document.getElementById('cdToggle');
+    const statusEl  = document.getElementById('status');
+    const presetsEl = document.getElementById('presets');
+    const modesEl   = document.getElementById('modes');
+    const lapsEl    = document.getElementById('laps');
+    const flashEl   = document.getElementById('flash');
+
+    function format(sec) {
+      const h = Math.floor(sec / 3600);
+      const m = Math.floor((sec % 3600) / 60);
+      const s = sec % 60;
+      if (h > 0) return h + ':' + pad2(m) + ':' + pad2(s);
+      return pad2(m) + ':' + pad2(s);
+    }
+
+    function flashScreen() {
+      if (!flashEl) return;
+      flashEl.classList.add('on');
+      setTimeout(function() { flashEl.classList.remove('on'); }, 80);
+    }
+
+    function applyMode() {
+      barEl.style.display = mode === 'down' ? '' : 'none';
+      presetsEl.style.display = mode === 'down' ? '' : 'none';
+      lapBtn.style.display = mode === 'up' ? '' : 'none';
+      lapsEl.style.display = mode === 'up' ? '' : 'none';
+      Array.from(modesEl.children).forEach(function(b) {
+        b.classList.toggle('active', b.getAttribute('data-mode') === mode);
+      });
+    }
+
+    function setControlsDisabled(disabled) {
+      Array.from(presetsEl.children).forEach(function(b) { b.disabled = disabled; });
+      Array.from(modesEl.children).forEach(function(b) { b.disabled = disabled; });
+    }
+
+    function renderLaps() {
+      lapsEl.innerHTML = '';
+      for (let i = laps.length - 1; i >= 0; i--) {
+        const lap = laps[i];
+        const row = document.createElement('div');
+        row.className = 'lap-row';
+        const num = document.createElement('span');
+        num.className = 'num';
+        num.textContent = '#' + (i + 1);
+        const delta = document.createElement('span');
+        delta.className = 'delta';
+        delta.textContent = '+' + format(lap.delta);
+        const total = document.createElement('span');
+        total.textContent = format(lap.total);
+        row.appendChild(num);
+        row.appendChild(delta);
+        row.appendChild(total);
+        lapsEl.appendChild(row);
+      }
+    }
+
+    function render() {
+      timeEl.textContent = format(remaining);
+      timeEl.classList.toggle('long', timeEl.textContent.length > 5);
+      timeEl.classList.remove('warning');
+      timeEl.classList.remove('done');
+
+      if (mode === 'down') {
+        barFill.style.width = (remaining / TOTAL * 100) + '%';
+        if (remaining === 0) {
+          timeEl.classList.add('done');
+        } else if (remaining <= 10) {
+          timeEl.classList.add('warning');
+        }
+      }
+    }
+
+    function computeRemaining() {
+      const elapsed = Math.floor((Date.now() - startedAt) / 1000);
+      if (mode === 'down') {
+        return Math.max(0, baseRemaining - elapsed);
+      }
+      return baseRemaining + elapsed;
+    }
+
+    function tick() {
+      const newRemaining = computeRemaining();
+
+      if (newRemaining < prevRemaining) {
+        if (mode === 'down') {
+          const mid = Math.floor(TOTAL / 2);
+          if (TOTAL >= 20 && prevRemaining > mid && newRemaining <= mid) {
+            beep(1200, 0.12, 0.18, 'sine');
+          }
+          if (newRemaining <= 10 && newRemaining > 0) {
+            beep(1000, 0.05, 0.12, 'sine');
+          }
+        }
+      }
+
+      remaining = newRemaining;
+      prevRemaining = newRemaining;
+      render();
+
+      if (mode === 'down' && remaining === 0) {
+        stop();
+        statusEl.textContent = 'Время вышло';
+        finishAlarm();
+        flashScreen();
+      }
+    }
+
+    function start() {
+      if (running || counting) return;
+      if (mode === 'down' && remaining === 0) {
+        remaining = TOTAL;
+        render();
+      }
+      if (mode === 'down' && useCountdown) {
+        runCountdown();
+      } else {
+        reallyStart();
+      }
+    }
+
+    function runCountdown() {
+      counting = true;
+      setControlsDisabled(true);
+      toggleBtn.textContent = 'Отмена';
+      statusEl.textContent = '';
+      let n = 3;
+
+      const showNum = function() {
+        timeEl.textContent = n;
+        timeEl.classList.add('warning');
+        timeEl.classList.remove('done');
+        beep(600 + n * 100, 0.12, 0.15, 'sine');
+      };
+
+      showNum();
+
+      countdownIv = setInterval(function() {
+        n--;
+        if (n <= 0) {
+          clearInterval(countdownIv);
+          countdownIv = null;
+          counting = false;
+          timeEl.classList.remove('warning');
+          reallyStart();
+        } else {
+          showNum();
+        }
+      }, 1000);
+    }
+
+    function cancelCountdown() {
+      if (countdownIv !== null) {
+        clearInterval(countdownIv);
+        countdownIv = null;
+      }
+      counting = false;
+      toggleBtn.textContent = 'Старт';
+      setControlsDisabled(false);
+      render();
+      beep(440, 0.06, 0.10, 'sine');
+    }
+
+    function reallyStart() {
+      baseRemaining = remaining;
+      startedAt = Date.now();
+      prevRemaining = remaining;
+      running = true;
+      toggleBtn.textContent = 'Пауза';
+      statusEl.textContent = '';
+      setControlsDisabled(true);
+      render();
+      intervalId = setInterval(tick, 200);
+      ensureAudio();
+      saveState();
+    }
+
+    function stop() {
+      if (running) {
+        remaining = computeRemaining();
+        prevRemaining = remaining;
+        render();
+      }
+      running = false;
+      toggleBtn.textContent = 'Старт';
+      if (intervalId !== null) {
+        clearInterval(intervalId);
+        intervalId = null;
+      }
+      setControlsDisabled(false);
+      saveState();
+    }
+
+    toggleBtn.addEventListener('click', function() {
+      if (counting) { cancelCountdown(); return; }
+      if (running) { stop(); beep(440, 0.06, 0.10, 'sine'); }
+      else { beep(660, 0.06, 0.10, 'sine'); start(); }
+    });
+
+    lapBtn.addEventListener('click', function() {
+      if (mode !== 'up') return;
+      remaining = computeRemaining();
+      render();
+      const delta = remaining - lastLapTime;
+      laps.push({ total: remaining, delta: delta });
+      lastLapTime = remaining;
+      renderLaps();
+      saveState();
+      beep(880, 0.05, 0.12, 'sine');
+    });
+
+    resetBtn.addEventListener('click', function() {
+      if (counting) cancelCountdown();
+      stop();
+      remaining = mode === 'down' ? TOTAL : 0;
+      baseRemaining = remaining;
+      prevRemaining = remaining;
+      laps = [];
+      lastLapTime = 0;
+      renderLaps();
+      statusEl.textContent = '';
+      render();
+      saveState();
+      beep(440, 0.05, 0.10, 'triangle');
+    });
+
+    muteBtn.addEventListener('click', function() {
+      muted = !muted;
+      muteBtn.textContent = muted ? '🔇' : '🔊';
+      lsSet('timer.muted', muted ? '1' : '0');
+      if (!muted) {
+        audioBroken = false;
+        ensureAudio();
+      }
+    });
+
+    cdToggle.addEventListener('change', function() {
+      useCountdown = cdToggle.checked;
+      lsSet('timer.countdown', useCountdown ? '1' : '0');
+      beep(520, 0.05, 0.10, 'sine');
+    });
+
+    presetsEl.addEventListener('click', function(e) {
+      const btn = e.target.closest('.preset');
+      if (!btn || btn.disabled || running) return;
+      TOTAL = +btn.getAttribute('data-sec');
+      remaining = mode === 'down' ? TOTAL : 0;
+      baseRemaining = remaining;
+      prevRemaining = remaining;
+      lsSet('timer.total', TOTAL);
+      statusEl.textContent = '';
+      render();
+      Array.from(presetsEl.children).forEach(function(b) {
+        b.classList.toggle('active', +b.getAttribute('data-sec') === TOTAL);
+      });
+      saveState();
+      beep(520, 0.05, 0.10, 'sine');
+    });
+
+    modesEl.addEventListener('click', function(e) {
+      const btn = e.target.closest('.mode');
+      if (!btn || btn.disabled || running) return;
+      mode = btn.getAttribute('data-mode');
+      lsSet('timer.mode', mode);
+      remaining = mode === 'down' ? TOTAL : 0;
+      baseRemaining = remaining;
+      prevRemaining = remaining;
+      laps = [];
+      lastLapTime = 0;
+      renderLaps();
+      statusEl.textContent = '';
+      applyMode();
+      render();
+      saveState();
+      beep(520, 0.05, 0.10, 'sine');
+    });
+
+    document.addEventListener('keydown', function(e) {
+      if (e.repeat) return;
+      const isSpace = e.code === 'Space' || e.keyCode === 32;
+      if (isSpace) { e.preventDefault(); toggleBtn.click(); }
+      else if (e.key && e.key.toLowerCase() === 'r') resetBtn.click();
+      else if (e.key && e.key.toLowerCase() === 'm') muteBtn.click();
+    });
+
+    document.addEventListener('visibilitychange', function() {
+      if (!document.hidden && running) tick();
+    });
+
+    loadState();
+
+    muteBtn.textContent = muted ? '🔇' : '🔊';
+    cdToggle.checked = useCountdown;
+    Array.from(presetsEl.children).forEach(function(b) {
+      b.classList.toggle('active', +b.getAttribute('data-sec') === TOTAL);
+    });
+    applyMode();
+    renderLaps();
+    render();
+    if (mode === 'down' && remaining === 0) {
+      statusEl.textContent = 'Время вышло';
+    }
+    saveState();
+
+    // PWA: регистрация service worker
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', function() {
+        navigator.serviceWorker.register('sw.js').catch(function() {});
+      });
+    }
+  </script>
+</body>
+</html>
